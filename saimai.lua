@@ -1,4 +1,4 @@
--- Bear Hubb: Destiny Carousel Edition (Final Smooth Head Magnetism + Draggable UI + Shark Emo)
+-- Bear Hubb: Destiny Carousel Edition (Full Draggable UI + Smooth Head Magnetism + Shark Emo)
 if getgenv and getgenv().BearHubbCleanAll then
 	pcall(getgenv().BearHubbCleanAll)
 end
@@ -218,7 +218,6 @@ if hookmetamethod and getnamecallmethod then
 				local args = { ... }
 				local cmd = args[1]
 
-				-- ขณะกดอีโมค้าง: บล็อกเฉพาะการกลิ้งหลบ และล็อกเป้าอีโม
 				if isHoldingEmo then
 					if cmd == "dodge" or cmd == "dodgeHold" then
 						return nil
@@ -235,7 +234,6 @@ if hookmetamethod and getnamecallmethod then
 					end
 				end
 
-				-- บล็อกคำสั่งคริหัวเฉพาะตอนกำลังออกท่าตีล่าง
 				if cmd == "batHeadCrit" and os.clock() <= lowSwingUntil then
 					return nil
 				end
@@ -305,55 +303,68 @@ if CombatRemote and CombatRemote:IsA("RemoteEvent") then
 end
 
 -- ==========================================
--- ฟังก์ชันช่วยให้ UI ลากย้ายได้ลื่นทั้ง PC และมือถือ (แยกการลากกับการกดคลิกชัดเจน)
+-- ระบบลากย้าย UI แบบ Universal (รองรับทั้งเมาส์ PC และทัชสกรีนมือถือ 100%)
 -- ==========================================
-local function bindSmoothDrag(handleObj, targetObj, onClickCallback, canDragCheck)
+local function makeDraggable(trigger, target, opts)
+	opts = opts or {}
 	local dragging = false
 	local moved = false
-	local dragInput = nil
-	local startMousePos = Vector2.zero
-	local startFramePos = UDim2.new()
+	local startInputPos = Vector2.zero
+	local startTargetPos = UDim2.new()
 
-	handleObj.InputBegan:Connect(function(input)
+	local function onInputBegan(input)
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
-			return
-		end
-		if canDragCheck and not canDragCheck() then
-			if onClickCallback then onClickCallback(input) end
 			return
 		end
 		dragging = true
 		moved = false
-		dragInput = input
-		startMousePos = Vector2.new(input.Position.X, input.Position.Y)
-		startFramePos = targetObj.Position
-	end)
+		startInputPos = Vector2.new(input.Position.X, input.Position.Y)
+		startTargetPos = target.Position
+		if opts.onPress then
+			opts.onPress(input)
+		end
+	end
 
-	track(UserInputService.InputChanged:Connect(function(input)
-		if not dragging or input ~= dragInput then return end
+	local function onInputChanged(input)
+		if not dragging then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
 		local curPos = Vector2.new(input.Position.X, input.Position.Y)
-		local delta = curPos - startMousePos
-		if delta.Magnitude > 6 then
+		local delta = curPos - startInputPos
+		if not moved and delta.Magnitude > 7 then
 			moved = true
+			if opts.onDragStart then
+				opts.onDragStart()
+			end
 		end
 		if moved then
-			targetObj.Position = UDim2.new(
-				startFramePos.X.Scale,
-				startFramePos.X.Offset + delta.X,
-				startFramePos.Y.Scale,
-				startFramePos.Y.Offset + delta.Y
+			target.Position = UDim2.new(
+				startTargetPos.X.Scale,
+				startTargetPos.X.Offset + delta.X,
+				startTargetPos.Y.Scale,
+				startTargetPos.Y.Offset + delta.Y
 			)
 		end
-	end))
+	end
 
-	track(UserInputService.InputEnded:Connect(function(input)
-		if input ~= dragInput then return end
-		dragging = false
-		dragInput = nil
-		if not moved and onClickCallback then
-			onClickCallback(input)
+	local function onInputEnded(input)
+		if not dragging then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
 		end
-	end))
+		local wasMoved = moved
+		dragging = false
+		moved = false
+		if opts.onRelease then
+			opts.onRelease(wasMoved, input)
+		end
+	end
+
+	trigger.InputBegan:Connect(onInputBegan)
+	trigger.InputChanged:Connect(onInputChanged)
+	track(UserInputService.InputChanged:Connect(onInputChanged))
+	track(UserInputService.InputEnded:Connect(onInputEnded))
 end
 
 -- ==========================================
@@ -421,11 +432,15 @@ main.Parent = gui
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
 
 -- ผูกระบบลากย้ายหน้าต่างหลัก + ปุ่มเปิดปิด
-bindSmoothDrag(main, main)
-bindSmoothDrag(miniToggle, miniToggle, function()
-	main.Visible = true
-	miniToggle.Visible = false
-end)
+makeDraggable(main, main)
+makeDraggable(miniToggle, miniToggle, {
+	onRelease = function(wasMoved)
+		if not wasMoved then
+			main.Visible = true
+			miniToggle.Visible = false
+		end
+	end
+})
 
 -- ชั้นเอฟเฟคหิมะตกในหน้าต่างหลัก
 local snowLayer = Instance.new("Frame")
@@ -512,11 +527,11 @@ brandBadgeTxt.TextSize = 10
 brandBadgeTxt.Parent = brandBadge
 
 local titleLbl = Instance.new("TextLabel")
-titleLbl.Size = UDim2.fromOffset(180, 22)
+titleLbl.Size = UDim2.fromOffset(210, 22)
 titleLbl.Position = UDim2.fromOffset(40, 7)
 titleLbl.BackgroundTransparency = 1
 titleLbl.Font = Enum.Font.GothamBold
-titleLbl.Text = "Bear Hubb"
+titleLbl.Text = "Bear Hubb  ⋮⋮"
 titleLbl.TextColor3 = Color3.fromRGB(245, 245, 245)
 titleLbl.TextSize = 12
 titleLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -950,11 +965,15 @@ local function selectPreset(idx, applyPresetStats)
 	end
 end
 
--- กดการ์ดเพื่อเลือกโหมด และลากบนการ์ดเพื่อย้ายหน้าต่างหลักได้พร้อมกัน
+-- แตะการ์ดเพื่อเลือกโหมด หรือลากบนการ์ดเพื่อย้ายหน้าต่างหลักได้พร้อมกัน
 for i, item in ipairs(cardButtons) do
-	bindSmoothDrag(item.btn, main, function()
-		selectPreset(i, true)
-	end)
+	makeDraggable(item.btn, main, {
+		onRelease = function(wasMoved)
+			if not wasMoved then
+				selectPreset(i, true)
+			end
+		end
+	})
 end
 
 selectPreset(2, true)
@@ -1007,7 +1026,6 @@ local function updateBatHeadCrit()
 		return
 	end
 
-	-- งดดูดหัวเฉพาะตอนตั้งใจก้มกล้องฟันต่ำมากๆ (-0.60 ~ 36 องศา)
 	local cam = workspace.CurrentCamera
 	local camPitchY = cam and cam.CFrame.LookVector.Y or 0
 	if camPitchY <= -0.60 then
@@ -1103,7 +1121,6 @@ local function updateBatHeadCrit()
 	end
 
 	if isSwinging and bestHead then
-		-- 1) หันหน้าประคองตามหัวเป้าหมายแบบนุ่มนวล (ไม่กระชาก)
 		local flatTarget = Vector3.new(bestHead.Position.X, root.Position.Y, bestHead.Position.Z)
 		local flatDiff = flatTarget - root.Position
 		if flatDiff.Magnitude > 0.15 then
@@ -1111,7 +1128,6 @@ local function updateBatHeadCrit()
 			root.CFrame = root.CFrame:Lerp(targetLookCF, 0.36)
 		end
 
-		-- 2) แรงดึงระยะประชิดพอดีความยาวไม้ (หยุดที่ 3.45 studs เพื่อไม่ให้วาปหรือสิงตัวศัตรู)
 		if bestDist > 3.45 and bestDist <= reach then
 			local pullDir = flatDiff.Unit
 			local curVel = root.AssemblyLinearVelocity
@@ -1119,13 +1135,11 @@ local function updateBatHeadCrit()
 			local blendedHoriz = Vector3.new(curVel.X, 0, curVel.Z):Lerp(desiredHoriz, 0.38)
 			root.AssemblyLinearVelocity = Vector3.new(blendedHoriz.X, curVel.Y, blendedHoriz.Z)
 		elseif bestDist < 2.55 and flatDiff.Magnitude > 0.05 then
-			-- กันชนระยะใกล้มาก ไม่ให้ตัวละครเดินทับเข้าไปในตัวศัตรู
 			local pushBackDir = -flatDiff.Unit
 			local curVel = root.AssemblyLinearVelocity
 			root.AssemblyLinearVelocity = Vector3.new(pushBackDir.X * 6, curVel.Y, pushBackDir.Z * 6)
 		end
 
-		-- 3) ส่งเฉพาะจุดตรวจจับของไม้ (Barrel/Knob/Mid/MeshAnchor) ไปที่หัวเป้าหมาย โดยปล่อย VisualMesh ไว้ในมือให้ดูเนียน
 		if hasBat and bat then
 			local hitPos = bestHead.Position + Vector3.new(0, 0.02, 0)
 			for _, partName in ipairs(BAT_SENSOR_PARTS) do
@@ -1149,7 +1163,7 @@ local function updateBatHeadCrit()
 end
 
 -- ==========================================
--- ระบบอีโมปากฉลามอัตโนมัติ (คงการทำงานเดิมทั้งหมด + ลากปุ่มได้ตอนเปิดเมนู)
+-- ระบบอีโมปากฉลามอัตโนมัติ (กดค้างเพื่อใช้อีโม หรือลากเพื่อย้ายตำแหน่งปุ่มได้ตลอด)
 -- ==========================================
 local function findEmoTarget()
 	local char = player.Character
@@ -1216,45 +1230,24 @@ local function setEmoHoldState(holding)
 	end
 end
 
--- ลากย้ายปุ่ม EMO ได้ตอนเปิดหน้าต่างเมนูอยู่ และกดค้างเพื่อใช้อีโมได้ทันทีตอนปิดเมนู
-local emoDragInput = nil
-local emoDragStart = Vector2.zero
-local emoStartPos = UDim2.new()
-
-emoHoldBtn.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-		if main.Visible then
-			emoDragInput = input
-			emoDragStart = Vector2.new(input.Position.X, input.Position.Y)
-			emoStartPos = emoHoldBtn.Position
-		else
+-- กดค้างปุ่ม EMO เพื่อใช้งาน หรือลากปุ่มเพื่อย้ายตำแหน่งได้ตลอดเวลา
+makeDraggable(emoHoldBtn, emoHoldBtn, {
+	onPress = function()
+		if not main.Visible then
 			setEmoHoldState(true)
 		end
-	end
-end)
-
-track(UserInputService.InputChanged:Connect(function(input)
-	if emoDragInput and input == emoDragInput then
-		local delta = Vector2.new(input.Position.X, input.Position.Y) - emoDragStart
-		emoHoldBtn.Position = UDim2.new(
-			emoStartPos.X.Scale,
-			emoStartPos.X.Offset + delta.X,
-			emoStartPos.Y.Scale,
-			emoStartPos.Y.Offset + delta.Y
-		)
-	end
-end))
-
-emoHoldBtn.InputEnded:Connect(function(input)
-	if input == emoDragInput then
-		emoDragInput = nil
-	end
-	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+	end,
+	onDragStart = function()
+		if isHoldingEmo then
+			setEmoHoldState(false)
+		end
+	end,
+	onRelease = function()
 		if isHoldingEmo then
 			setEmoHoldState(false)
 		end
 	end
-end)
+})
 
 track(UserInputService.InputBegan:Connect(function(input, gp)
 	if State.Unloaded or gp or UserInputService:GetFocusedTextBox() then return end
@@ -1310,7 +1303,6 @@ track(RunService.Heartbeat:Connect(function()
 		hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
 	end
 
-	-- ระบบอีโมปากฉลามอัตโนมัติ (หันหน้าหาเป้า + ล็อกเป้า + ออกท่าปาดเองเมื่อเข้าประชิด)
 	local now = os.clock()
 	if isHoldingEmo and hasKnife and CombatRemote and root and now > emoExecUntil then
 		local target = findEmoTarget()
