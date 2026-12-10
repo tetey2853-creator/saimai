@@ -1,4 +1,4 @@
--- Bear Hubb: Destiny Carousel Edition (Snowfall UI + Fixed Bat Head Crit + Anti-Low/Body Crit + Auto Shark Emo)
+-- Bear Hubb: Destiny Carousel Edition (Final Smooth Head Magnetism + Draggable UI + Shark Emo)
 if getgenv and getgenv().BearHubbCleanAll then
 	pcall(getgenv().BearHubbCleanAll)
 end
@@ -44,7 +44,7 @@ local Presets = {
 		title = "LOW",
 		tag = "LEGIT",
 		image = resolveAssetThumb("125256163227355"),
-		desc = "ระดับเริ่มต้น > เนียนสุดๆ (ระยะ 3.8 | องศา 110° | คริ 75% | อีโมเลือด <50%)",
+		desc = "ระดับเริ่มต้น > เนียนสุดๆ (ระยะ 4.2 | องศา 110° | คริ 75% | อีโมเลือด <50%)",
 		area = 0.8,
 		arc = 55,
 		critChance = 75,
@@ -58,7 +58,7 @@ local Presets = {
 		title = "MEDIUM",
 		tag = "BALANCED",
 		image = resolveAssetThumb("139159696014034"),
-		desc = "ระดับกลาง > ตีโหดมันส์ๆ (ระยะ 4.8 | องศา 180° | คริ 100% | อีโมเลือด <75%)",
+		desc = "ระดับกลาง > ดูดหัวเนียน ไม่สิงคน (ระยะ 5.2 | องศา 180° | คริ 100% | อีโมเลือด <75%)",
 		area = 1.6,
 		arc = 90,
 		critChance = 100,
@@ -98,8 +98,10 @@ local State = {
 }
 
 local NORTH_VEC = Vector3.new(0, 0, -1)
+local BAT_SENSOR_PARTS = { "Barrel", "Knob", "Mid", "MeshAnchor" }
 local connections = {}
 local originalHeads = {}
+local originalHeadWalls = {}
 local batSwingUntil = 0
 local lowSwingUntil = 0
 local emoExecUntil = 0
@@ -141,13 +143,23 @@ local function restoreAllHeads()
 		end
 	end
 	table.clear(originalHeads)
+
+	for wall, props in pairs(originalHeadWalls) do
+		if wall and wall.Parent then
+			pcall(function()
+				wall.CanCollide = props.CanCollide
+				wall.CanTouch = props.CanTouch
+			end)
+		end
+	end
+	table.clear(originalHeadWalls)
 end
 
 local function restoreBatWelds()
 	local char = player.Character
 	local bat = char and char:FindFirstChild("SaimaiBat")
 	if not bat then return end
-	for _, name in ipairs({ "Mid", "Barrel", "Knob", "Butt" }) do
+	for _, name in ipairs(BAT_SENSOR_PARTS) do
 		local part = bat:FindFirstChild(name)
 		if part and part:IsA("BasePart") then
 			for _, c in ipairs(part:GetChildren()) do
@@ -195,7 +207,7 @@ local function cleanAll(guiObj)
 end
 
 -- ==========================================
--- Hook ระบบโจมตี: ฝังทิศ 100% + ป้องกันท่าตีล่าง (stealth / BatLow) + ล็อกเป้า Easy Emo
+-- Hook ระบบโจมตี: ฝังทิศ 100% + ป้องกันท่าตีล่าง + ล็อกเป้า Easy Emo
 -- ==========================================
 if hookmetamethod and getnamecallmethod then
 	pcall(function()
@@ -237,9 +249,8 @@ if hookmetamethod and getnamecallmethod then
 					payload.boostSpin = false
 
 					local now = os.clock()
-					-- ท่านั่งตี (stealth = true) คือท่าตีล่าง BatLow ของเกม ไม่เปิดดูดหัว
 					if payload.stealth == true or now <= lowSwingUntil then
-						lowSwingUntil = now + 0.65
+						lowSwingUntil = now + 0.55
 						batSwingUntil = 0
 					elseif State.AreaScale > 0 then
 						if math.random(1, 100) <= State.CritChance then
@@ -253,7 +264,7 @@ if hookmetamethod and getnamecallmethod then
 					end
 					return oldNamecall(self, cmd, payload)
 				elseif cmd == "heavyKick" and type(args[2]) == "table" then
-					lowSwingUntil = os.clock() + 0.65
+					lowSwingUntil = os.clock() + 0.55
 					batSwingUntil = 0
 					args[2].camLook = NORTH_VEC
 					return oldNamecall(self, cmd, args[2])
@@ -264,7 +275,7 @@ if hookmetamethod and getnamecallmethod then
 	end)
 end
 
--- ดักฟัง actionLock / animSync เพื่อเช็กท่า BatLow (ตีล่าง) และท่าปาดฉลาม (KnifeExec)
+-- ดักฟัง actionLock / animSync เพื่อเช็กท่า BatLow (ตีล่าง) และท่าปาดฉลาม (Exec)
 if CombatRemote and CombatRemote:IsA("RemoteEvent") then
 	track(CombatRemote.OnClientEvent:Connect(function(ev, data)
 		if State.Unloaded or type(data) ~= "table" then return end
@@ -272,7 +283,7 @@ if CombatRemote and CombatRemote:IsA("RemoteEvent") then
 			local clip = tostring(data.rmClip or "")
 			local dur = tonumber(data.duration) or 0.6
 			if clip == "BatLow" or clip:sub(1, 4) == "Kick" then
-				lowSwingUntil = os.clock() + dur + 0.08
+				lowSwingUntil = os.clock() + dur + 0.05
 				batSwingUntil = 0
 				restoreBatWelds()
 				restoreAllHeads()
@@ -282,7 +293,7 @@ if CombatRemote and CombatRemote:IsA("RemoteEvent") then
 		elseif ev == "animSync" and data.model == player.Character then
 			local animName = tostring(data.anim or "")
 			if animName == "BatLow" or animName:sub(1, 4) == "Kick" then
-				lowSwingUntil = os.clock() + 0.65
+				lowSwingUntil = os.clock() + 0.55
 				batSwingUntil = 0
 				restoreBatWelds()
 				restoreAllHeads()
@@ -294,7 +305,59 @@ if CombatRemote and CombatRemote:IsA("RemoteEvent") then
 end
 
 -- ==========================================
--- สร้าง UI สไตล์ Stacked Card Carousel (โทนดำ-ทอง + รูปประจำโหมด + หิมะตก)
+-- ฟังก์ชันช่วยให้ UI ลากย้ายได้ลื่นทั้ง PC และมือถือ (แยกการลากกับการกดคลิกชัดเจน)
+-- ==========================================
+local function bindSmoothDrag(handleObj, targetObj, onClickCallback, canDragCheck)
+	local dragging = false
+	local moved = false
+	local dragInput = nil
+	local startMousePos = Vector2.zero
+	local startFramePos = UDim2.new()
+
+	handleObj.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		if canDragCheck and not canDragCheck() then
+			if onClickCallback then onClickCallback(input) end
+			return
+		end
+		dragging = true
+		moved = false
+		dragInput = input
+		startMousePos = Vector2.new(input.Position.X, input.Position.Y)
+		startFramePos = targetObj.Position
+	end)
+
+	track(UserInputService.InputChanged:Connect(function(input)
+		if not dragging or input ~= dragInput then return end
+		local curPos = Vector2.new(input.Position.X, input.Position.Y)
+		local delta = curPos - startMousePos
+		if delta.Magnitude > 6 then
+			moved = true
+		end
+		if moved then
+			targetObj.Position = UDim2.new(
+				startFramePos.X.Scale,
+				startFramePos.X.Offset + delta.X,
+				startFramePos.Y.Scale,
+				startFramePos.Y.Offset + delta.Y
+			)
+		end
+	end))
+
+	track(UserInputService.InputEnded:Connect(function(input)
+		if input ~= dragInput then return end
+		dragging = false
+		dragInput = nil
+		if not moved and onClickCallback then
+			onClickCallback(input)
+		end
+	end))
+end
+
+-- ==========================================
+-- สร้าง UI สไตล์ Stacked Card Carousel (โทนดำ-ทอง + รูปประจำโหมด + หิมะตก + ลากย้ายได้)
 -- ==========================================
 local GOLD = Color3.fromRGB(235, 188, 62)
 local DARK_BG = Color3.fromRGB(10, 10, 12)
@@ -314,13 +377,14 @@ end
 
 local miniToggle = Instance.new("TextButton")
 miniToggle.Name = "MiniToggle"
-miniToggle.Size = UDim2.fromOffset(102, 26)
+miniToggle.Size = UDim2.fromOffset(106, 28)
 miniToggle.Position = UDim2.new(0, 14, 0, 56)
 miniToggle.BackgroundColor3 = DARK_BG
 miniToggle.Font = Enum.Font.GothamBold
 miniToggle.Text = "BH • MEDIUM"
 miniToggle.TextColor3 = GOLD
 miniToggle.TextSize = 11
+miniToggle.AutoButtonColor = false
 miniToggle.Visible = false
 miniToggle.Parent = gui
 Instance.new("UICorner", miniToggle).CornerRadius = UDim.new(0, 7)
@@ -353,9 +417,15 @@ main.Position = UDim2.new(0.5, 0, 0.44, 0)
 main.BackgroundColor3 = DARK_BG
 main.BorderSizePixel = 0
 main.Active = true
-main.Draggable = true
 main.Parent = gui
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
+
+-- ผูกระบบลากย้ายหน้าต่างหลัก + ปุ่มเปิดปิด
+bindSmoothDrag(main, main)
+bindSmoothDrag(miniToggle, miniToggle, function()
+	main.Visible = true
+	miniToggle.Visible = false
+end)
 
 -- ชั้นเอฟเฟคหิมะตกในหน้าต่างหลัก
 local snowLayer = Instance.new("Frame")
@@ -442,7 +512,7 @@ brandBadgeTxt.TextSize = 10
 brandBadgeTxt.Parent = brandBadge
 
 local titleLbl = Instance.new("TextLabel")
-titleLbl.Size = UDim2.fromOffset(150, 22)
+titleLbl.Size = UDim2.fromOffset(180, 22)
 titleLbl.Position = UDim2.fromOffset(40, 7)
 titleLbl.BackgroundTransparency = 1
 titleLbl.Font = Enum.Font.GothamBold
@@ -484,11 +554,6 @@ closeBtn.Parent = topBar
 closeBtn.MouseButton1Click:Connect(function()
 	main.Visible = false
 	miniToggle.Visible = true
-end)
-
-miniToggle.MouseButton1Click:Connect(function()
-	main.Visible = true
-	miniToggle.Visible = false
 end)
 
 -- ==========================================
@@ -885,8 +950,9 @@ local function selectPreset(idx, applyPresetStats)
 	end
 end
 
+-- กดการ์ดเพื่อเลือกโหมด และลากบนการ์ดเพื่อย้ายหน้าต่างหลักได้พร้อมกัน
 for i, item in ipairs(cardButtons) do
-	item.btn.MouseButton1Click:Connect(function()
+	bindSmoothDrag(item.btn, main, function()
 		selectPreset(i, true)
 	end)
 end
@@ -907,15 +973,25 @@ launchBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ==========================================
--- ระบบ Combat: ขยายหัว + ปลายไม้คริหัว (แยกตีล่าง/เขย่งตีตัวออก) + อีโมอัตโนมัติ
+-- ระบบ Combat: ดูดหัวเนียน (Smooth Turn + Safe Distance Stop + Bat Sensor Parts)
 -- ==========================================
+local function isTargetProtected(model)
+	if model:GetAttribute("SaimaiSpawnProtected") == true then return true end
+	if model:GetAttribute("SaimaiInvisible") == true then return true end
+	if model:GetAttribute("SaimaiGod") == true then return true end
+	if model:GetAttribute("Saimai5v5Safe") == true then return true end
+	if model:FindFirstChild("SaimaiSpawnProtectHL") ~= nil then return true end
+	return false
+end
+
 local function updateBatHeadCrit()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local bat = char and char:FindFirstChild("SaimaiBat")
+	local hasBat = (bat ~= nil and checkHasBat())
+	local isFist = (State.CurrentWeapon == "fist")
 
-	if not (State.Active and root and bat and checkHasBat() and State.AreaScale > 0) then
+	if not (State.Active and root and (hasBat or isFist) and State.AreaScale > 0) then
 		restoreBatWelds()
 		restoreAllHeads()
 		return
@@ -931,34 +1007,32 @@ local function updateBatHeadCrit()
 		return
 	end
 
-	local refPart = bat:FindFirstChild("Handle") or char:FindFirstChild("RightHand") or root
+	-- งดดูดหัวเฉพาะตอนตั้งใจก้มกล้องฟันต่ำมากๆ (-0.60 ~ 36 องศา)
 	local cam = workspace.CurrentCamera
 	local camPitchY = cam and cam.CFrame.LookVector.Y or 0
-	local isAirborne = (hum ~= nil and hum.FloorMaterial == Enum.Material.Air)
-
-	-- ก้มกล้องฟันต่ำ (ตีล่าง) -> งดดูดหัวในจังหวะนี้
-	if camPitchY <= -0.22 then
+	if camPitchY <= -0.60 then
 		restoreBatWelds()
 		restoreAllHeads()
 		return
 	end
 
-	local reach = math.clamp(3.0 + (State.AreaScale * 1.12), 3.0, 5.8)
-	local headAxis = math.clamp(1.2 + (State.AreaScale * 1.15), 1.2, 4.1)
-	local desiredHeadSize = Vector3.new(headAxis, 1.25, headAxis)
+	local reach = math.clamp(3.4 + (State.AreaScale * 1.15), 3.4, 6.2)
+	local headAxis = math.clamp(1.4 + (State.AreaScale * 1.15), 1.4, 4.2)
+	local desiredHeadSize = Vector3.new(headAxis, headAxis, headAxis)
 
 	local myLook = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	myLook = (myLook.Magnitude > 0.01) and myLook.Unit or NORTH_VEC
 
 	local isSwinging = (now <= batSwingUntil) or (char:GetAttribute("SaimaiAttacking") == true)
-	local activeArc = isSwinging and 180 or State.HalfArc
+	local activeArc = isSwinging and math.max(State.HalfArc, 145) or State.HalfArc
 
-	local closestHead = nil
-	local closestDist = reach
+	local bestHead = nil
+	local bestDist = math.huge
+	local bestScore = math.huge
 
 	local function processModel(model)
 		if not model or model == char then return end
-		if model:GetAttribute("SaimaiSpawnProtected") == true or model:GetAttribute("SaimaiInvisible") == true then return end
+		if isTargetProtected(model) then return end
 		local head = model:FindFirstChild("Head")
 		local targetHum = model:FindFirstChildOfClass("Humanoid")
 		if not (head and head:IsA("BasePart") and targetHum and targetHum.Health > 0) then return end
@@ -972,35 +1046,43 @@ local function updateBatHeadCrit()
 			}
 		end
 
-		local toTarget = (head.Position - root.Position) * Vector3.new(1, 0, 1)
-		local dist = toTarget.Magnitude
-		local verticalOffset = head.Position.Y - refPart.Position.Y
-		local inRange = false
-
-		-- เช็กความสูงจริงของมือ/ด้ามไม้เทียบกับหัวศัตรู:
-		-- 1) ถ้ามือ/ด้ามไม้ต่ำกว่าหัวเกิน 0.78 studs = ตีล่าง/ตีลำตัว (งดดูดหัว)
-		-- 2) ถ้าเขย่ง/ลอยตัว (isAirborne) ต้องอยู่ในระดับหัวจริง (|verticalOffset| <= 0.55 และไม่ก้มกล้อง)
-		local heightOk = (verticalOffset <= 0.78 and verticalOffset >= -1.10)
-		if isAirborne then
-			heightOk = (math.abs(verticalOffset) <= 0.55 and camPitchY > -0.10)
+		local headWall = model:FindFirstChild("SaimaiHeadWall")
+		if headWall and headWall:IsA("BasePart") then
+			if not originalHeadWalls[headWall] then
+				originalHeadWalls[headWall] = {
+					CanCollide = headWall.CanCollide,
+					CanTouch = headWall.CanTouch
+				}
+			end
+			headWall.CanCollide = false
+			headWall.CanTouch = false
 		end
 
-		if dist <= reach and dist > 0.1 and heightOk then
-			local angleDeg = math.deg(math.acos(math.clamp(myLook:Dot(toTarget.Unit), -1, 1)))
+		local toTarget = (head.Position - root.Position) * Vector3.new(1, 0, 1)
+		local dist = toTarget.Magnitude
+		local heightDiff = math.abs(head.Position.Y - (root.Position.Y + 1.5))
+		local inRange = false
+
+		if dist <= reach and dist > 0.1 and heightDiff <= 3.6 then
+			local dirUnit = toTarget.Unit
+			local dot = math.clamp(myLook:Dot(dirUnit), -1, 1)
+			local angleDeg = math.deg(math.acos(dot))
 			if angleDeg <= activeArc then
 				inRange = true
+				local score = dist * (1.26 - dot * 0.36)
+				if score < bestScore then
+					bestScore = score
+					bestHead = head
+					bestDist = dist
+				end
 			end
 		end
 
 		if inRange then
 			head.Size = desiredHeadSize
-			head.Transparency = 0.8
+			head.Transparency = 0.82
 			head.Massless = true
 			head.CanCollide = false
-			if dist < closestDist then
-				closestDist = dist
-				closestHead = head
-			end
 		else
 			local orig = originalHeads[head]
 			head.Size = orig.Size
@@ -1020,20 +1102,45 @@ local function updateBatHeadCrit()
 		end
 	end
 
-	if isSwinging and closestHead then
-		local hitPos = closestHead.Position + Vector3.new(0, 0.02, 0)
-		for _, partName in ipairs({ "Mid", "Barrel", "Knob", "Butt" }) do
-			local part = bat:FindFirstChild(partName)
-			if part and part:IsA("BasePart") then
-				for _, child in ipairs(part:GetChildren()) do
-					if child:IsA("WeldConstraint") and child.Enabled then
-						child.Enabled = false
+	if isSwinging and bestHead then
+		-- 1) หันหน้าประคองตามหัวเป้าหมายแบบนุ่มนวล (ไม่กระชาก)
+		local flatTarget = Vector3.new(bestHead.Position.X, root.Position.Y, bestHead.Position.Z)
+		local flatDiff = flatTarget - root.Position
+		if flatDiff.Magnitude > 0.15 then
+			local targetLookCF = CFrame.lookAt(root.Position, flatTarget)
+			root.CFrame = root.CFrame:Lerp(targetLookCF, 0.36)
+		end
+
+		-- 2) แรงดึงระยะประชิดพอดีความยาวไม้ (หยุดที่ 3.45 studs เพื่อไม่ให้วาปหรือสิงตัวศัตรู)
+		if bestDist > 3.45 and bestDist <= reach then
+			local pullDir = flatDiff.Unit
+			local curVel = root.AssemblyLinearVelocity
+			local desiredHoriz = pullDir * 22
+			local blendedHoriz = Vector3.new(curVel.X, 0, curVel.Z):Lerp(desiredHoriz, 0.38)
+			root.AssemblyLinearVelocity = Vector3.new(blendedHoriz.X, curVel.Y, blendedHoriz.Z)
+		elseif bestDist < 2.55 and flatDiff.Magnitude > 0.05 then
+			-- กันชนระยะใกล้มาก ไม่ให้ตัวละครเดินทับเข้าไปในตัวศัตรู
+			local pushBackDir = -flatDiff.Unit
+			local curVel = root.AssemblyLinearVelocity
+			root.AssemblyLinearVelocity = Vector3.new(pushBackDir.X * 6, curVel.Y, pushBackDir.Z * 6)
+		end
+
+		-- 3) ส่งเฉพาะจุดตรวจจับของไม้ (Barrel/Knob/Mid/MeshAnchor) ไปที่หัวเป้าหมาย โดยปล่อย VisualMesh ไว้ในมือให้ดูเนียน
+		if hasBat and bat then
+			local hitPos = bestHead.Position + Vector3.new(0, 0.02, 0)
+			for _, partName in ipairs(BAT_SENSOR_PARTS) do
+				local part = bat:FindFirstChild(partName)
+				if part and part:IsA("BasePart") then
+					for _, child in ipairs(part:GetChildren()) do
+						if child:IsA("WeldConstraint") and child.Enabled then
+							child.Enabled = false
+						end
 					end
+					part.CanCollide = false
+					part.Massless = true
+					part.AssemblyLinearVelocity = Vector3.zero
+					part.CFrame = CFrame.new(hitPos)
 				end
-				part.CanCollide = false
-				part.Massless = true
-				part.AssemblyLinearVelocity = Vector3.zero
-				part.CFrame = CFrame.new(hitPos)
 			end
 		end
 	else
@@ -1041,6 +1148,9 @@ local function updateBatHeadCrit()
 	end
 end
 
+-- ==========================================
+-- ระบบอีโมปากฉลามอัตโนมัติ (คงการทำงานเดิมทั้งหมด + ลากปุ่มได้ตอนเปิดเมนู)
+-- ==========================================
 local function findEmoTarget()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1054,7 +1164,7 @@ local function findEmoTarget()
 
 	local function check(model)
 		if not model or model == char then return end
-		if model:GetAttribute("SaimaiSpawnProtected") == true or model:GetAttribute("SaimaiInvisible") == true then return end
+		if isTargetProtected(model) then return end
 		local hum = model:FindFirstChildOfClass("Humanoid")
 		local tRoot = model:FindFirstChild("HumanoidRootPart")
 		if hum and tRoot and hum.Health > 0 then
@@ -1106,15 +1216,43 @@ local function setEmoHoldState(holding)
 	end
 end
 
+-- ลากย้ายปุ่ม EMO ได้ตอนเปิดหน้าต่างเมนูอยู่ และกดค้างเพื่อใช้อีโมได้ทันทีตอนปิดเมนู
+local emoDragInput = nil
+local emoDragStart = Vector2.zero
+local emoStartPos = UDim2.new()
+
 emoHoldBtn.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-		setEmoHoldState(true)
+		if main.Visible then
+			emoDragInput = input
+			emoDragStart = Vector2.new(input.Position.X, input.Position.Y)
+			emoStartPos = emoHoldBtn.Position
+		else
+			setEmoHoldState(true)
+		end
 	end
 end)
 
+track(UserInputService.InputChanged:Connect(function(input)
+	if emoDragInput and input == emoDragInput then
+		local delta = Vector2.new(input.Position.X, input.Position.Y) - emoDragStart
+		emoHoldBtn.Position = UDim2.new(
+			emoStartPos.X.Scale,
+			emoStartPos.X.Offset + delta.X,
+			emoStartPos.Y.Scale,
+			emoStartPos.Y.Offset + delta.Y
+		)
+	end
+end))
+
 emoHoldBtn.InputEnded:Connect(function(input)
+	if input == emoDragInput then
+		emoDragInput = nil
+	end
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-		setEmoHoldState(false)
+		if isHoldingEmo then
+			setEmoHoldState(false)
+		end
 	end
 end)
 
