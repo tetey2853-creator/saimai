@@ -1,4 +1,4 @@
--- Bear Hubb: Destiny Carousel Edition (Full Draggable UI + Smooth Head Magnetism + Shark Emo)
+-- Bear Hubb: Destiny Carousel Edition (Draggable Main UI + Fixed Shark Emo Button + Smooth Head Magnetism)
 if getgenv and getgenv().BearHubbCleanAll then
 	pcall(getgenv().BearHubbCleanAll)
 end
@@ -303,7 +303,7 @@ if CombatRemote and CombatRemote:IsA("RemoteEvent") then
 end
 
 -- ==========================================
--- ระบบลากย้าย UI แบบ Universal (รองรับทั้งเมาส์ PC และทัชสกรีนมือถือ 100%)
+-- ระบบลากย้ายเฉพาะ UI หลัก (รองรับทั้ง PC และมือถือ)
 -- ==========================================
 local function makeDraggable(trigger, target, opts)
 	opts = opts or {}
@@ -320,9 +320,6 @@ local function makeDraggable(trigger, target, opts)
 		moved = false
 		startInputPos = Vector2.new(input.Position.X, input.Position.Y)
 		startTargetPos = target.Position
-		if opts.onPress then
-			opts.onPress(input)
-		end
 	end
 
 	local function onInputChanged(input)
@@ -334,9 +331,6 @@ local function makeDraggable(trigger, target, opts)
 		local delta = curPos - startInputPos
 		if not moved and delta.Magnitude > 7 then
 			moved = true
-			if opts.onDragStart then
-				opts.onDragStart()
-			end
 		end
 		if moved then
 			target.Position = UDim2.new(
@@ -368,7 +362,7 @@ local function makeDraggable(trigger, target, opts)
 end
 
 -- ==========================================
--- สร้าง UI สไตล์ Stacked Card Carousel (โทนดำ-ทอง + รูปประจำโหมด + หิมะตก + ลากย้ายได้)
+-- สร้าง UI สไตล์ Stacked Card Carousel
 -- ==========================================
 local GOLD = Color3.fromRGB(235, 188, 62)
 local DARK_BG = Color3.fromRGB(10, 10, 12)
@@ -403,6 +397,7 @@ local miniStroke = Instance.new("UIStroke", miniToggle)
 miniStroke.Color = GOLD
 miniStroke.Thickness = 1.2
 
+-- ปุ่ม EMO [R] แบบล็อกตำแหน่งตายตัว (ไม่เลื่อนตามนิ้วเวลาแตะค้าง)
 local emoHoldBtn = Instance.new("TextButton")
 emoHoldBtn.Name = "SharkEmoBtn"
 emoHoldBtn.Size = UDim2.fromOffset(66, 66)
@@ -431,7 +426,7 @@ main.Active = true
 main.Parent = gui
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
 
--- ผูกระบบลากย้ายหน้าต่างหลัก + ปุ่มเปิดปิด
+-- ผูกระบบลากย้ายเฉพาะหน้าต่างหลัก + ปุ่มเปิดปิด
 makeDraggable(main, main)
 makeDraggable(miniToggle, miniToggle, {
 	onRelease = function(wasMoved)
@@ -1163,7 +1158,7 @@ local function updateBatHeadCrit()
 end
 
 -- ==========================================
--- ระบบอีโมปากฉลามอัตโนมัติ (กดค้างเพื่อใช้อีโม หรือลากเพื่อย้ายตำแหน่งปุ่มได้ตลอด)
+-- ระบบอีโมปากฉลามอัตโนมัติ (ปุ่ม EMO [R] ล็อกตำแหน่งค้างไว้ตลอด)
 -- ==========================================
 local function findEmoTarget()
 	local char = player.Character
@@ -1230,24 +1225,27 @@ local function setEmoHoldState(holding)
 	end
 end
 
--- กดค้างปุ่ม EMO เพื่อใช้งาน หรือลากปุ่มเพื่อย้ายตำแหน่งได้ตลอดเวลา
-makeDraggable(emoHoldBtn, emoHoldBtn, {
-	onPress = function()
-		if not main.Visible then
-			setEmoHoldState(true)
-		end
-	end,
-	onDragStart = function()
-		if isHoldingEmo then
-			setEmoHoldState(false)
-		end
-	end,
-	onRelease = function()
+local activeEmoTouchInput = nil
+
+emoHoldBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		activeEmoTouchInput = input
+		setEmoHoldState(true)
+	end
+end)
+
+track(UserInputService.InputEnded:Connect(function(input)
+	if State.Unloaded then return end
+	if activeEmoTouchInput and input == activeEmoTouchInput then
+		activeEmoTouchInput = nil
 		if isHoldingEmo then
 			setEmoHoldState(false)
 		end
 	end
-})
+	if input.KeyCode == Enum.KeyCode.R and isHoldingEmo then
+		setEmoHoldState(false)
+	end
+end))
 
 track(UserInputService.InputBegan:Connect(function(input, gp)
 	if State.Unloaded or gp or UserInputService:GetFocusedTextBox() then return end
@@ -1257,13 +1255,6 @@ track(UserInputService.InputBegan:Connect(function(input, gp)
 		miniToggle.Visible = not main.Visible
 	elseif input.KeyCode == Enum.KeyCode.R and State.Active and checkHasKnife() then
 		setEmoHoldState(true)
-	end
-end))
-
-track(UserInputService.InputEnded:Connect(function(input)
-	if State.Unloaded then return end
-	if input.KeyCode == Enum.KeyCode.R and isHoldingEmo then
-		setEmoHoldState(false)
 	end
 end))
 
