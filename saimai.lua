@@ -98,8 +98,7 @@ local State = {
 }
 
 local NORTH_VEC = Vector3.new(0, 0, -1)
--- ห้ามใส่ "Handle" ในลิสต์นี้เพราะเชื่อมติดกับมือตัวละคร
-local BAT_SENSOR_PARTS = { "Barrel", "Knob", "Butt", "Mid", "MeshAnchor" }
+local BAT_SENSOR_PARTS = { "Barrel", "Knob", "Mid", "MeshAnchor" }
 local connections = {}
 local originalHeads = {}
 local originalHeadWalls = {}
@@ -110,8 +109,6 @@ local isHoldingEmo = false
 local activeEmoTarget = nil
 local lastEmoPulse = 0
 local lastEmoSlash = 0
-local mobileStealthHeld = false
-local spinToggle = true
 
 local function track(conn)
 	table.insert(connections, conn)
@@ -210,14 +207,12 @@ local function cleanAll(guiObj)
 end
 
 -- ==========================================
--- Hook ระบบโจมตี: ฝังทิศ 100% + บังคับยกไม้บนมือถือ + ป้องกันท่าตีล่าง + ล็อกเป้า Easy Emo
+-- Hook ระบบโจมตี: ฝังทิศ 100% + ป้องกันท่าตีล่าง + ล็อกเป้า Easy Emo
 -- ==========================================
-local wrapClosure = newcclosure or function(fn) return fn end
-
 if hookmetamethod and getnamecallmethod then
 	pcall(function()
 		local oldNamecall
-		oldNamecall = hookmetamethod(game, "__namecall", wrapClosure(function(self, ...)
+		oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
 			local method = getnamecallmethod()
 			if not State.Unloaded and State.Active and not checkcaller() and self == CombatRemote and method == "FireServer" then
 				local args = { ... }
@@ -252,19 +247,14 @@ if hookmetamethod and getnamecallmethod then
 					payload.boostSpin = false
 
 					local now = os.clock()
-					if payload.stealth == true or mobileStealthHeld or now <= lowSwingUntil then
+					if payload.stealth == true or now <= lowSwingUntil then
 						lowSwingUntil = now + 0.55
 						batSwingUntil = 0
 					elseif State.AreaScale > 0 then
 						if math.random(1, 100) <= State.CritChance then
-							batSwingUntil = now + 1.05
+							batSwingUntil = now + 0.85
 							if payload.moveState == "still" then
 								payload.moveState = "walking"
-							end
-							-- แตะตีตรงๆ บนมือถือ (spinDir ว่าง) -> เปลี่ยนเป็นท่า ยกไม้ (BatShortM180 / BatShort180)
-							if checkHasBat() and (payload.spinDir == nil or payload.spinDir == "") then
-								payload.spinDir = spinToggle and "M180" or "180"
-								spinToggle = not spinToggle
 							end
 						else
 							batSwingUntil = 0
@@ -283,53 +273,6 @@ if hookmetamethod and getnamecallmethod then
 	end)
 end
 
--- ติดตามปุ่มย่องและปุ่มโจมตีบนมือถือ
-local function bindMobileInputBus(bus)
-	if not (bus and bus:IsA("BindableEvent")) then return end
-	track(bus.Event:Connect(function(ev, data)
-		if State.Unloaded or type(data) ~= "table" then return end
-		if ev == "macroDown" and type(data.keys) == "table" then
-			for _, k in ipairs(data.keys) do
-				if k == "Ctrl" then
-					mobileStealthHeld = true
-				elseif (k == "LMB" or k == "R") and State.Active and State.AreaScale > 0 and not mobileStealthHeld and os.clock() > lowSwingUntil then
-					if math.random(1, 100) <= State.CritChance then
-						batSwingUntil = math.max(batSwingUntil, os.clock() + 1.05)
-					end
-				end
-			end
-		elseif ev == "macroBatchDown" and type(data.entries) == "table" then
-			local hasAttack = false
-			for _, entry in ipairs(data.entries) do
-				if type(entry) == "table" and type(entry.keys) == "table" then
-					for _, k in ipairs(entry.keys) do
-						if k == "Ctrl" then
-							mobileStealthHeld = true
-						elseif k == "LMB" or k == "R" then
-							hasAttack = true
-						end
-					end
-				end
-			end
-			if hasAttack and State.Active and State.AreaScale > 0 and not mobileStealthHeld and os.clock() > lowSwingUntil then
-				if math.random(1, 100) <= State.CritChance then
-					batSwingUntil = math.max(batSwingUntil, os.clock() + 1.05)
-				end
-			end
-		elseif ev == "macroUp" and data.id == "stealth" then
-			mobileStealthHeld = false
-		elseif ev == "releaseAll" then
-			mobileStealthHeld = false
-		end
-	end))
-end
-
-local existingBus = player:FindFirstChild("SaimaiMobileInput")
-if existingBus then bindMobileInputBus(existingBus) end
-track(player.ChildAdded:Connect(function(child)
-	if child.Name == "SaimaiMobileInput" then bindMobileInputBus(child) end
-end))
-
 -- ดักฟัง actionLock / animSync เพื่อเช็กท่า BatLow (ตีล่าง) และท่าปาดฉลาม (Exec)
 if CombatRemote and CombatRemote:IsA("RemoteEvent") then
 	track(CombatRemote.OnClientEvent:Connect(function(ev, data)
@@ -337,7 +280,7 @@ if CombatRemote and CombatRemote:IsA("RemoteEvent") then
 		if ev == "actionLock" then
 			local clip = tostring(data.rmClip or "")
 			local dur = tonumber(data.duration) or 0.6
-			if clip == "BatLow" or clip == "KnifeLowRun" or clip:sub(1, 4) == "Kick" then
+			if clip == "BatLow" or clip:sub(1, 4) == "Kick" then
 				lowSwingUntil = os.clock() + dur + 0.05
 				batSwingUntil = 0
 				restoreBatWelds()
@@ -347,7 +290,7 @@ if CombatRemote and CombatRemote:IsA("RemoteEvent") then
 			end
 		elseif ev == "animSync" and data.model == player.Character then
 			local animName = tostring(data.anim or "")
-			if animName == "BatLow" or animName == "KnifeLowRun" or animName:sub(1, 4) == "Kick" then
+			if animName == "BatLow" or animName:sub(1, 4) == "Kick" then
 				lowSwingUntil = os.clock() + 0.55
 				batSwingUntil = 0
 				restoreBatWelds()
@@ -1017,6 +960,7 @@ local function selectPreset(idx, applyPresetStats)
 	end
 end
 
+-- แตะการ์ดเพื่อเลือกโหมด หรือลากบนการ์ดเพื่อย้ายหน้าต่างหลักได้พร้อมกัน
 for i, item in ipairs(cardButtons) do
 	makeDraggable(item.btn, main, {
 		onRelease = function(wasMoved)
@@ -1068,7 +1012,7 @@ local function updateBatHeadCrit()
 	end
 
 	local now = os.clock()
-	if UserInputService:IsKeyDown(Enum.KeyCode.C) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or mobileStealthHeld then
+	if UserInputService:IsKeyDown(Enum.KeyCode.C) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
 		lowSwingUntil = math.max(lowSwingUntil, now + 0.35)
 	end
 	if now <= lowSwingUntil then
