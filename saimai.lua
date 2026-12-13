@@ -1,4 +1,4 @@
--- Bear Hubb: Destiny Carousel Edition (Original Smooth Magnetism + Mobile Swing Sync)
+-- Bear Hubb: Destiny Carousel Edition (Draggable Main UI + Fixed Shark Emo Button + Smooth Head Magnetism)
 if getgenv and getgenv().BearHubbCleanAll then
 	pcall(getgenv().BearHubbCleanAll)
 end
@@ -110,6 +110,7 @@ local activeEmoTarget = nil
 local lastEmoPulse = 0
 local lastEmoSlash = 0
 local mobileStealthHeld = false
+local spinToggle = true
 
 local function track(conn)
 	table.insert(connections, conn)
@@ -185,22 +186,6 @@ local function triggerNativeEmoMacro(enable)
 	end
 end
 
-local function triggerSwingWindow(isStealth, duration)
-	local now = os.clock()
-	if isStealth or now <= lowSwingUntil then
-		lowSwingUntil = math.max(lowSwingUntil, now + 0.55)
-		batSwingUntil = 0
-		return
-	end
-	if State.AreaScale > 0 then
-		if math.random(1, 100) <= State.CritChance then
-			batSwingUntil = math.max(batSwingUntil, now + (duration or 0.85))
-		else
-			batSwingUntil = 0
-		end
-	end
-end
-
 local function cleanAll(guiObj)
 	State.Unloaded = true
 	State.Active = false
@@ -224,9 +209,9 @@ local function cleanAll(guiObj)
 end
 
 -- ==========================================
--- Hook ระบบโจมตี (PC + Mobile Fallback)
+-- Hook ระบบโจมตี: ฝังทิศ 100% + บังคับท่า ยกไม้ บนมือถือ + ป้องกันท่าตีล่าง
 -- ==========================================
-local function handleAttackRemote(cmd, payload)
+local function processOutgoingCombat(cmd, payload)
 	if isHoldingEmo then
 		if cmd == "dodge" or cmd == "dodgeHold" then
 			return "BLOCK"
@@ -260,9 +245,14 @@ local function handleAttackRemote(cmd, payload)
 			batSwingUntil = 0
 		elseif State.AreaScale > 0 then
 			if math.random(1, 100) <= State.CritChance then
-				batSwingUntil = now + 0.85
+				batSwingUntil = now + 1.05
 				if payload.moveState == "still" then
 					payload.moveState = "walking"
+				end
+				-- ถ้ากดตีตรงๆ (เช่น แตะปุ่มตีบนมือถือที่ spinDir ว่าง) ให้เปลี่ยนเป็นท่า ยกไม้ (BatShortM180 / BatShort180)
+				if checkHasBat() and (payload.spinDir == nil or payload.spinDir == "") then
+					payload.spinDir = spinToggle and "M180" or "180"
+					spinToggle = not spinToggle
 				end
 			else
 				batSwingUntil = 0
@@ -286,7 +276,7 @@ if hookmetamethod and getnamecallmethod then
 			local method = getnamecallmethod()
 			if not State.Unloaded and State.Active and not checkcaller() and self == CombatRemote and method == "FireServer" then
 				local args = { ... }
-				local res = handleAttackRemote(args[1], args[2])
+				local res = processOutgoingCombat(args[1], args[2])
 				if res == "BLOCK" then
 					return nil
 				elseif res == "MODIFIED" then
@@ -304,7 +294,7 @@ if not hookedNamecall and hookfunction and CombatRemote and CombatRemote.FireSer
 		oldFire = hookfunction(CombatRemote.FireServer, newcclosure(function(self, ...)
 			if not State.Unloaded and State.Active and self == CombatRemote then
 				local args = { ... }
-				local res = handleAttackRemote(args[1], args[2])
+				local res = processOutgoingCombat(args[1], args[2])
 				if res == "BLOCK" then
 					return nil
 				elseif res == "MODIFIED" then
@@ -316,39 +306,17 @@ if not hookedNamecall and hookfunction and CombatRemote and CombatRemote.FireSer
 	end)
 end
 
--- จับปุ่มโจมตีบนมือถือโดยตรง (ปุ่ม ตี/ฟัน, บิด 360, บิด SD, แทงยาว)
-local function bindMobileBus(bus)
+-- ติดตามปุ่มย่องบนมือถือ (Ctrl) เพื่อไม่ให้คริหัวตอนตั้งใจตีล่าง
+local function bindMobileStealthBus(bus)
 	if not (bus and bus:IsA("BindableEvent")) then return end
 	track(bus.Event:Connect(function(ev, data)
-		if State.Unloaded or not State.Active or type(data) ~= "table" then return end
+		if State.Unloaded or type(data) ~= "table" then return end
 		if ev == "macroDown" and type(data.keys) == "table" then
 			for _, k in ipairs(data.keys) do
-				if k == "Ctrl" then
-					mobileStealthHeld = true
-				elseif k == "LMB" or k == "R" then
-					triggerSwingWindow(mobileStealthHeld, 0.85)
-				end
+				if k == "Ctrl" then mobileStealthHeld = true end
 			end
-		elseif ev == "macroBatchDown" and type(data.entries) == "table" then
-			local attacked = false
-			for _, entry in ipairs(data.entries) do
-				if type(entry) == "table" and type(entry.keys) == "table" then
-					for _, k in ipairs(entry.keys) do
-						if k == "Ctrl" then
-							mobileStealthHeld = true
-						elseif k == "LMB" or k == "R" then
-							attacked = true
-						end
-					end
-				end
-			end
-			if attacked then
-				triggerSwingWindow(mobileStealthHeld, 0.85)
-			end
-		elseif ev == "macroUp" then
-			if data.id == "stealth" then
-				mobileStealthHeld = false
-			end
+		elseif ev == "macroUp" and data.id == "stealth" then
+			mobileStealthHeld = false
 		elseif ev == "releaseAll" then
 			mobileStealthHeld = false
 		end
@@ -356,50 +324,35 @@ local function bindMobileBus(bus)
 end
 
 local existingBus = player:FindFirstChild("SaimaiMobileInput")
-if existingBus then
-	bindMobileBus(existingBus)
-end
+if existingBus then bindMobileStealthBus(existingBus) end
 track(player.ChildAdded:Connect(function(child)
-	if child.Name == "SaimaiMobileInput" then
-		bindMobileBus(child)
-	end
+	if child.Name == "SaimaiMobileInput" then bindMobileStealthBus(child) end
 end))
 
--- ดักฟัง actionLock / animSync เพื่อซิงก์จังหวะตีของเซิร์ฟเวอร์ + ป้องกันท่าตีล่าง
+-- ดักฟัง actionLock / animSync เพื่อเช็กท่า BatLow (ตีล่าง) และท่าปาดฉลาม (Exec)
 if CombatRemote and CombatRemote:IsA("RemoteEvent") then
 	track(CombatRemote.OnClientEvent:Connect(function(ev, data)
 		if State.Unloaded or type(data) ~= "table" then return end
 		if ev == "actionLock" then
 			local clip = tostring(data.rmClip or "")
 			local dur = tonumber(data.duration) or 0.6
-			if clip == "BatLow" or clip == "KnifeLowRun" or clip:sub(1, 4) == "Kick" then
+			if clip == "BatLow" or clip:sub(1, 4) == "Kick" then
 				lowSwingUntil = os.clock() + dur + 0.05
 				batSwingUntil = 0
 				restoreBatWelds()
 				restoreAllHeads()
 			elseif clip:find("Exec", 1, true) then
 				emoExecUntil = os.clock() + dur
-				batSwingUntil = 0
-			elseif (clip:sub(1, 3) == "Bat" or clip:sub(1, 4) == "Fist")
-				and not clip:find("Idle", 1, true)
-				and not clip:find("Aim", 1, true)
-				and not clip:find("Strafe", 1, true)
-				and not clip:find("Counter", 1, true)
-				and not clip:find("Hit", 1, true)
-				and clip ~= "BatWalk" and clip ~= "BatRun"
-			then
-				triggerSwingWindow(false, math.min(dur, 0.85))
 			end
 		elseif ev == "animSync" and data.model == player.Character then
 			local animName = tostring(data.anim or "")
-			if animName == "BatLow" or animName == "KnifeLowRun" or animName:sub(1, 4) == "Kick" then
+			if animName == "BatLow" or animName:sub(1, 4) == "Kick" then
 				lowSwingUntil = os.clock() + 0.55
 				batSwingUntil = 0
 				restoreBatWelds()
 				restoreAllHeads()
 			elseif animName:find("Exec", 1, true) then
 				emoExecUntil = os.clock() + 2.0
-				batSwingUntil = 0
 			end
 		end
 	end))
@@ -1076,7 +1029,7 @@ launchBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ==========================================
--- ระบบ Combat: ดูดหัวเนียนแบบเดิม 100% (ไม่วาป ไม่ทับ LinearVelocity ของเกม)
+-- ระบบ Combat: ดูดหัวเนียนตามต้นฉบับ saimai_2.lua 100% (ไม่วาป)
 -- ==========================================
 local function isTargetProtected(model)
 	if model:GetAttribute("SaimaiSpawnProtected") == true then return true end
@@ -1087,7 +1040,7 @@ local function isTargetProtected(model)
 	return false
 end
 
-local function updateBatHeadCrit(dt)
+local function updateBatHeadCrit()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local bat = char and char:FindFirstChild("SaimaiBat")
@@ -1209,9 +1162,7 @@ local function updateBatHeadCrit(dt)
 		local flatDiff = flatTarget - root.Position
 		if flatDiff.Magnitude > 0.15 then
 			local targetLookCF = CFrame.lookAt(root.Position, flatTarget)
-			local frameStep = math.clamp(dt or 0.016, 0.008, 0.05) * 60
-			local lerpAlpha = 1 - math.pow(1 - 0.36, frameStep)
-			root.CFrame = root.CFrame:Lerp(targetLookCF, lerpAlpha)
+			root.CFrame = root.CFrame:Lerp(targetLookCF, 0.36)
 		end
 
 		if bestDist > 3.45 and bestDist <= reach then
@@ -1325,15 +1276,6 @@ emoHoldBtn.InputBegan:Connect(function(input)
 	end
 end)
 
-emoHoldBtn.InputEnded:Connect(function(input)
-	if activeEmoTouchInput and input == activeEmoTouchInput then
-		activeEmoTouchInput = nil
-		if isHoldingEmo then
-			setEmoHoldState(false)
-		end
-	end
-end)
-
 track(UserInputService.InputEnded:Connect(function(input)
 	if State.Unloaded then return end
 	if activeEmoTouchInput and input == activeEmoTouchInput then
@@ -1375,7 +1317,7 @@ track(RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	updateBatHeadCrit(dt)
+	updateBatHeadCrit()
 end))
 
 track(RunService.Heartbeat:Connect(function()
